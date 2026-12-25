@@ -1,10 +1,11 @@
 import json
 import os
 import random
+import subprocess
 import sys
 import time
+import ctypes
 
-import pygame
 import requests
 from dotenv import load_dotenv
 from selenium import webdriver
@@ -51,19 +52,30 @@ def resolve_item_sizes(item, fallback_sizes=None):
     return []
 
 
-def initialize_sound(log):
-    try:
-        pygame.mixer.init()
-        return True
-    except pygame.error as exc:
-        log(f"Sound disabled: {exc}")
-        return False
-
-
 def play_sound(sound_file, log):
+    sound_path = get_resource_path(sound_file)
+    if not os.path.exists(sound_path):
+        log(f"Sound error: missing file {sound_file}")
+        return
+
+    if sys.platform != "win32":
+        log("Sound skipped: native playback is only available on Windows.")
+        return
+
     try:
-        pygame.mixer.music.load(get_resource_path(sound_file))
-        pygame.mixer.music.play()
+        alias = "zara_stock_alert"
+        winmm = ctypes.windll.winmm
+        winmm.mciSendStringW(f'close {alias}', None, 0, None)
+        open_result = winmm.mciSendStringW(
+            f'open "{sound_path}" type mpegvideo alias {alias}', None, 0, None
+        )
+        if open_result:
+            log(f"Sound error: Windows could not open {sound_file} (code {open_result}).")
+            return
+
+        play_result = winmm.mciSendStringW(f'play {alias} from 0', None, 0, None)
+        if play_result:
+            log(f"Sound error: Windows could not play {sound_file} (code {play_result}).")
     except Exception as exc:
         log(f"Sound error: {exc}")
 
@@ -125,7 +137,7 @@ def run_checker(
         sleep_max_seconds if sleep_max_seconds is not None else config["sleep_max_seconds"]
     )
 
-    sound_enabled = initialize_sound(log) if play_sound_on_found else False
+    sound_enabled = play_sound_on_found
 
     if bot_api is None or chat_id is None:
         load_dotenv()
@@ -144,14 +156,20 @@ def run_checker(
         chrome_options.add_argument("--headless=new")
         chrome_options.add_argument("--window-size=1920,1080")
         chrome_options.add_argument("--disable-gpu")
+        chrome_options.add_argument("--disable-software-rasterizer")
+        chrome_options.add_argument("--disable-logging")
+        chrome_options.add_argument("--log-level=3")
         chrome_options.add_argument("--no-sandbox")
         chrome_options.add_argument("--disable-dev-shm-usage")
+        chrome_options.add_experimental_option("excludeSwitches", ["enable-logging"])
         chrome_options.add_argument(
             "--user-agent=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         )
 
-        service = Service(ChromeDriverManager().install())
+        service = Service(ChromeDriverManager().install(), log_output=subprocess.DEVNULL)
+        if sys.platform == "win32":
+            service.creation_flags = subprocess.CREATE_NO_WINDOW
         driver = webdriver.Chrome(service=service, options=chrome_options)
 
         try:
@@ -177,13 +195,17 @@ def run_checker(
                         continue
 
                     if store == "zara":
-                        size_in_stock = check_stock_zara(driver, item_sizes)
+                        size_in_stock = check_stock_zara(driver, item_sizes, log=log)
                     elif store == "bershka":
                         size_in_stock = check_stock_bershka(driver, item_sizes)
                     elif store == "mango":
                         size_in_stock = check_stock_mango(driver, item_sizes)
                     else:
                         log("URL bulunamadı")
+                        continue
+
+                    if store == "zara" and size_in_stock is None:
+                        log(f"Zara stok bilgisi okunamadi: {url}")
                         continue
 
                     if size_in_stock:

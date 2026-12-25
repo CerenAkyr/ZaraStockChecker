@@ -1,6 +1,29 @@
+# Local Python environments and secrets
 /env/
-/dist/
-/build/
-/__pycache__/
+/venv/
+/.venv/
+/.stockvenv/
+/.appBundling/
 .env
-/__pycache__
+.env.local
+
+# Python and test caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# PyInstaller build and release folders
+/build/
+/build-*/
+/dist/
+/dist-*/
+/release/
+/release-*/
+
+# Local OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

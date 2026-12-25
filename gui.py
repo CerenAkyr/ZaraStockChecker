@@ -150,6 +150,19 @@ class ZaraStockCheckerApp(tk.Tk):
         )
         self._status_badge.pack(side="right")
 
+        controls = ttk.Frame(self, style="App.TFrame")
+        controls.pack(side="bottom", fill="x", padx=26, pady=(0, 20))
+
+        self._start_button = ttk.Button(
+            controls, text="Start", style="Primary.TButton", command=self._start
+        )
+        self._start_button.pack(side="left")
+
+        self._stop_button = ttk.Button(
+            controls, text="Stop", style="Secondary.TButton", command=self._stop, state="disabled"
+        )
+        self._stop_button.pack(side="left", padx=8)
+
         top_row = ttk.Frame(self, style="App.TFrame")
         top_row.pack(fill="both", padx=26, pady=(0, 16), expand=True)
         top_row.columnconfigure(0, weight=1, uniform="two_col")
@@ -336,8 +349,27 @@ class ZaraStockCheckerApp(tk.Tk):
             highlightthickness=1,
         )
         bot_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
-        bot_inner = ttk.Frame(bot_frame, style="Card.TFrame")
-        bot_inner.pack(fill="both", expand=True, padx=16, pady=12)
+        bot_canvas = tk.Canvas(
+            bot_frame,
+            bg=self._colors["card"],
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        bot_canvas.pack(side="left", fill="both", expand=True, padx=(16, 0), pady=12)
+        bot_scrollbar = ttk.Scrollbar(bot_frame, orient="vertical", command=bot_canvas.yview)
+        bot_scrollbar.pack(side="left", fill="y", padx=(6, 16), pady=12)
+        bot_canvas.configure(yscrollcommand=bot_scrollbar.set)
+
+        bot_inner = ttk.Frame(bot_canvas, style="Card.TFrame")
+        bot_inner_window = bot_canvas.create_window((0, 0), window=bot_inner, anchor="nw")
+        bot_inner.bind(
+            "<Configure>",
+            lambda event: bot_canvas.configure(scrollregion=bot_canvas.bbox("all")),
+        )
+        bot_canvas.bind(
+            "<Configure>",
+            lambda event: bot_canvas.itemconfigure(bot_inner_window, width=event.width),
+        )
         bot_inner.columnconfigure(2, weight=1)
 
         ttk.Label(bot_inner, text="Bot configuration (optional)", style="Card.TLabel").grid(
@@ -407,19 +439,6 @@ class ZaraStockCheckerApp(tk.Tk):
         scrollbar = ttk.Scrollbar(log_inner, orient="vertical", command=self._log_text.yview)
         scrollbar.pack(side="left", fill="y", padx=(6, 0))
         self._log_text.configure(yscrollcommand=scrollbar.set)
-
-        controls = ttk.Frame(self, style="App.TFrame")
-        controls.pack(fill="x", padx=26, pady=(0, 20))
-
-        self._start_button = ttk.Button(
-            controls, text="Start", style="Primary.TButton", command=self._start
-        )
-        self._start_button.pack(side="left")
-
-        self._stop_button = ttk.Button(
-            controls, text="Stop", style="Secondary.TButton", command=self._stop, state="disabled"
-        )
-        self._stop_button.pack(side="left", padx=8)
 
         self._refresh_items_list()
         self._refresh_sizes_list()
